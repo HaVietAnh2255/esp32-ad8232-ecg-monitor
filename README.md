@@ -9,6 +9,8 @@ IoT Apps Dev · ESP32-S3 · AD8232 · MQTT · Node-RED Dashboard · PlatformIO
 
 ![Thiết bị hoàn chỉnh](images/device.jpg)
 
+**Video demo:** https://youtu.be/sRDQMf83gFo
+
 ---
 
 ## 1. Đặt bài toán
@@ -169,8 +171,6 @@ Công cụ thử nghiệm ban đầu: đọc Serial, hiển thị sóng, ghi CSV
 ├── firmware/        Project PlatformIO cho ESP32-S3
 ├── node-red/        Flow Dashboard (ecg_dashboard_flow.json)
 ├── desktop/         Phần mềm Python hiển thị + ghi CSV
-├── hardware/
-│   └── enclosure/   File STL vỏ hộp in 3D
 ├── images/          Ảnh
 └── README.md
 ```
@@ -205,6 +205,9 @@ Thiết bị hiển thị rõ sóng ECG (thấy được sóng P, phức bộ QR
   <sub>Vỏ hộp thiết kế 3D</sub>
 </p>
 
+### Video demo
+
+[![Video demo](https://img.youtube.com/vi/sRDQMf83gFo/hqdefault.jpg)](https://youtu.be/sRDQMf83gFo)
 ## 9. Lưu ý về nguồn và nhiễu
 
 - **An toàn:** luôn chạy bằng **pin**. Không cắm sạc điện lưới, không nối laptop đang cắm sạc khi điện cực đang dán trên người.
