@@ -1,10 +1,11 @@
-# ECG Monitor – ESP32-S3 & AD8232
+# ECG Monitor: thiết bị đo và theo dõi điện tâm đồ thời gian thực qua IoT
 
-**Thiết bị đo và theo dõi điện tâm đồ (ECG) thời gian thực qua IoT**
+IoT Apps Dev · ESP32-S3 · AD8232 · MQTT · Node-RED Dashboard · PlatformIO
+
+* Sinh viên thực hiện: Hà Việt Anh – [23001575]
+* Giảng viên hướng dẫn: Nguyễn Anh Tuấn
 
 > *A low-cost single-lead ECG monitor: live waveform on a TFT screen, heart-rate & HRV, rhythm alerts, and remote monitoring via MQTT + Node-RED. Educational project – not a medical device.*
-
-Đồ án môn IoT · Làm cá nhân · ESP32-S3 · AD8232 · MQTT (TLS) · Node-RED Dashboard 2.0 · PlatformIO
 
 ![Thiết bị hoàn chỉnh](images/device.jpg)
 
@@ -150,11 +151,16 @@ ESP32-S3 có 2 nhân, công việc được chia để mạng chập chờn khô
 
 Sóng được vẽ bằng canvas riêng (không dùng `ui-chart`) với bộ đệm ~0,4 s, nên sóng chạy mượt dù gói đến không đều. Có bộ canh giờ báo **mất kết nối** khi quá 5 s không có dữ liệu.
 
-![Dashboard](images/dashboard.png)
+
 
 ### Phần mềm desktop (Python)
 
 Công cụ thử nghiệm ban đầu: đọc Serial, hiển thị sóng, ghi CSV, thử thuật toán Pan-Tompkins trước khi chuyển sang ESP32.
+
+<p align="center">
+  <img src="images/demo.jpg" width="480"><br>
+  <sub>Sóng ECG đo thử ở giai đoạn đầu, hiển thị trên phần mềm desktop</sub>
+</p>
 
 ## 6. Cấu trúc thư mục
 
@@ -180,7 +186,7 @@ Công cụ thử nghiệm ban đầu: đọc Serial, hiển thị sóng, ghi CSV
 1. Cài palette `@flowfuse/node-red-dashboard`.
 2. Import `node-red/ecg_dashboard_flow.json`.
 3. Mở node MQTT bất kỳ → sửa Server (địa chỉ broker, cổng 8883, bật TLS) và tài khoản MQTT.
-4. Deploy, mở `http://127.0.0.1:1880/dashboard/ecg`.
+4. Deploy, Open Dashboard.
 
 **Desktop**
 1. `pip install -r desktop/requirements.txt`
@@ -191,12 +197,13 @@ Công cụ thử nghiệm ban đầu: đọc Serial, hiển thị sóng, ghi CSV
 
 Thiết bị hiển thị rõ sóng ECG (thấy được sóng P, phức bộ QRS, sóng T), đếm nhịp ổn định khi ngồi yên, Dashboard chạy theo thiết bị với độ trễ khoảng nửa giây.
 
-<table>
-  <tr>
-    <td align="center" width="50%"><img src="images/demo.jpg" width="320"><br><sub>Thử nghiệm với phần mềm desktop</sub></td>
-    <td align="center" width="50%"><img src="images/enclosure.png" width="320"><br><sub>Vỏ hộp 3D</sub></td>
-  </tr>
-</table>
+![Dashboard Node-RED](images/dashboard.png)
+<p align="center"><sub>Dashboard Node-RED: sóng ECG trực tiếp, chỉ số, nhật ký cảnh báo và điều khiển từ xa</sub></p>
+
+<p align="center">
+  <img src="images/enclosure.png" width="400"><br>
+  <sub>Vỏ hộp thiết kế 3D</sub>
+</p>
 
 ## 9. Lưu ý về nguồn và nhiễu
 

@@ -182,7 +182,7 @@ static void evaluateInner(bool leadOff) {
 
   if (alertNow != AL_NONE && alertsOn) {
     state = ST_ALERT;
-    screen.showStatus(alertText(alertNow), TFT_RED, TFT_WHITE);
+    screen.showStatus(alertText(alertNow), acked ? TFT_ORANGE : TFT_RED, TFT_WHITE);   // cam = đã xác nhận
   } else if (!met.valid || detector.stalled()) {
     state = ST_WAIT;
     screen.showStatus("CHO DU NHIP...", TFT_BLUE, TFT_WHITE);
@@ -208,7 +208,10 @@ static void handleButton() {
     stable = r;
     if (stable == LOW) { tPress = t; longDone = false; }
     else if (!longDone && t - tPress < 1000) {
-      if (state == ST_ALERT) acked = true;
+      if (state == ST_ALERT && !acked) {
+        acked = true;
+        enqueue("alert", "{\"type\":\"ack\",\"by\":\"device\"}");
+      }
       Serial.println("# nut: xac nhan canh bao");
     }
   }
@@ -296,8 +299,14 @@ void loop() {
   int n = 0;
   while (xQueueReceive(sampleQ, &s, 0) == pdTRUE) { processSample(s); n++; }
   handleButton();
-  if (ackRequest) { ackRequest = false; if (state == ST_ALERT) acked = true; Serial.println("# dashboard: xac nhan canh bao"); }
-  updateLed();
+  if (ackRequest) {
+    ackRequest = false;
+    if (state == ST_ALERT && !acked) {
+      acked = true;
+      enqueue("alert", "{\"type\":\"ack\",\"by\":\"remote\"}");
+    }
+    Serial.println("# dashboard: xac nhan canh bao");
+  }  updateLed();
 
   static uint32_t lastDrop = 0;
   if (dropped != lastDrop) { Serial.printf("# mat %lu mau (hang doi day)\n", (unsigned long)dropped); lastDrop = dropped; }
