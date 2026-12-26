@@ -1,0 +1,22 @@
+# ---- Bí mật: KHÔNG BAO GIỜ đẩy lên ----
+firmware/src/secrets.h
+
+# ---- PlatformIO / VS Code ----
+firmware/.pio/
+.pio/
+.vscode/
+
+# ---- Python ----
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# ---- Dữ liệu đo (dữ liệu sức khỏe cá nhân) ----
+data/sessions/*.csv
+!data/sessions/.gitkeep
+
+# ---- Hệ điều hành ----
+.DS_Store
+Thumbs.db
+desktop.ini

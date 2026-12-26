@@ -2,249 +2,223 @@
 
 **Thiết bị đo và theo dõi điện tâm đồ (ECG) thời gian thực qua IoT**
 
+> *A low-cost single-lead ECG monitor: live waveform on a TFT screen, heart-rate & HRV, rhythm alerts, and remote monitoring via MQTT + Node-RED. Educational project – not a medical device.*
 
+Đồ án môn IoT · Làm cá nhân · ESP32-S3 · AD8232 · MQTT (TLS) · Node-RED Dashboard 2.0 · PlatformIO
 
-> Phần cứng: ESP32-S3 + cảm biến AD8232 · Giao thức: MQTT · Giám sát: Node-RED Dashboard · Firmware: PlatformIO/Arduino
+![Thiết bị hoàn chỉnh](images/device.jpg)
 
 ---
 
 ## 1. Đặt bài toán
 
-### Nhu cầu thực tế
+Bệnh tim mạch là một trong những nguyên nhân gây tử vong hàng đầu, đặc biệt ở người cao tuổi. Nhiều rối loạn nhịp tim chỉ xuất hiện thoáng qua nên rất dễ bị bỏ sót khi đi khám định kỳ. Trong khi đó:
 
-Bệnh tim mạch là một trong những nguyên nhân gây tử vong hàng đầu, đặc biệt ở người cao tuổi. Nhiều dấu hiệu bất thường của tim (nhịp quá nhanh, quá chậm, nhịp không đều) xuất hiện thoáng qua và rất dễ bị bỏ sót nếu chỉ đi khám định kỳ.
+- Máy đo ECG trên thị trường **đắt và khó mua**, chủ yếu dành cho bệnh viện.
+- Đồng hồ, vòng đeo thông minh phần lớn chỉ cho **một con số nhịp tim**, không hiển thị **dạng sóng**.
+- Người thân ở xa **không có cách theo dõi** tình trạng tim của người già trong nhà.
 
-Tuy nhiên, việc theo dõi điện tâm đồ tại nhà hiện còn nhiều khó khăn:
+Gia đình em có người cao tuổi, nên em muốn làm một thiết bị **giá rẻ**, đo và **hiển thị được dạng sóng ECG**, tự **cảnh báo khi bất thường**, và cho phép **theo dõi từ xa**.
 
-- Máy đo ECG trên thị trường đắt đỏ và khó mua, chủ yếu dành cho bệnh viện, phòng khám.
-- Đồng hồ, vòng đeo thông minh phổ biến hơn nhưng phần lớn chỉ cho con số nhịp tim, không hiển thị dạng sóng ECG để người dùng quan sát.
-- Người thân ở xa không có cách nào theo dõi tình trạng tim của người già trong nhà theo thời gian thực.
-
-### Nguồn cảm hứng
-
-Trong gia đình em có người cao tuổi, em muốn tạo ra sản phẩm này để đo cho người thân em. Khi tìm hiểu, em nhận thấy các thiết bị đo ECG có giá thành cao và không dễ tìm mua. Từ đó em muốn tự làm một thiết bị giá rẻ nhỏ gọn, có thể đo và hiển thị sóng ECG cho người thân, đồng thời cho phép xem từ xa bằng thiết bị thông minh.
-
-### Mục tiêu
-
-Xây dựng thiết bị:
-
-1. Đo tín hiệu ECG bằng cảm biến AD8232 và ESP32-S3.
-2. Hiển thị trực tiếp nhịp tim và trạng thái trên màn hình OLED gắn trên thiết bị.
-3. Gửi dữ liệu qua MQTT lên broker online, hiển thị dạng sóng ECG, nhịp tim (BPM) trên Node-RED Dashboard.
-4. Gắn cờ các điểm bất thường và cảnh báo bằng LED, trên thiết bị và trên Dashboard.
-5. Cho phép thao tác trên kết nối bật tắt thiết bị trên Dashboard.
-
----
-
-## 2. Nội dung chính
-
-### Chức năng dự kiến
+## 2. Tính năng
 
 | Nhóm | Chức năng |
 |---|---|
-| Thu tín hiệu | Lấy mẫu ECG 250 Hz từ AD8232, phát hiện điện cực bị rơi (LO+/LO−) |
-| Xử lý | Lọc nhiễu, phát hiện đỉnh R, tính BPM và các chỉ số biến thiên nhịp tim |
-| Hiển thị tại chỗ | OLED: BPM, trạng thái kết nối, cảnh báo, sóng ECG thu nhỏ |
-| Cảnh báo tại chỗ | LED RGB (xanh / vàng / đỏ) |
-| Truyền dữ liệu | Gửi sóng ECG theo gói, BPM, cờ bất thường qua MQTT |
-| Giám sát từ xa | Node-RED Dashboard: biểu đồ sóng ECG, đồng hồ BPM, nhật ký cảnh báo |
-| Điều khiển từ xa | Bật/tắt cảnh báo, tắt còi, chỉnh ngưỡng nhịp tim từ Dashboard |
+| Đo | Lấy mẫu 250 Hz, trung bình 4 lần đọc ADC (có hiệu chuẩn eFuse), phát hiện điện cực rơi |
+| Xử lý | Lọc 0,5–40 Hz + chặn 50 Hz cho sóng hiển thị; phát hiện đỉnh R bằng Pan-Tompkins rút gọn |
+| Chỉ số | BPM, khoảng R-R, SDNN, RMSSD |
+| Hiển thị tại chỗ | Màn TFT 2.4" nằm ngang: sóng kiểu sweep, chấm đỏ tại đỉnh R, chỉ số, trạng thái mạng |
+| Cảnh báo | Nhịp nhanh, nhịp chậm, nhịp không đều (nghi ngờ), không thấy nhịp, điện cực rơi – qua LED RGB và màn hình |
+| Nút bấm | Nhấn ngắn: xác nhận cảnh báo · Giữ 2 s: học lại biên độ |
+| Từ xa | Dashboard: sóng trực tiếp, chỉ số, nhật ký cảnh báo, báo mất kết nối |
+| Điều khiển từ xa | Chỉnh ngưỡng nhịp, bật/tắt cảnh báo, xác nhận cảnh báo – cài đặt lưu vào flash |
+| Độc lập | Mất mạng vẫn đo, hiển thị và cảnh báo tại chỗ |
 
-### Các bất thường được gắn cờ
+### Màu LED
 
-| Cờ | Điều kiện (dự kiến, có thể chỉnh từ Dashboard) |
+| Màu | Ý nghĩa |
 |---|---|
-| Nhịp nhanh | BPM vượt ngưỡng trên |
-| Nhịp chậm | BPM dưới ngưỡng dưới |
-| Nhịp không đều | Khoảng R-R liên tiếp chênh lệch lớn bất thường |
-| Điện cực bị rơi | Chân LO+ hoặc LO− của AD8232 báo mất tiếp xúc |
-
----
+| Xanh dương | Đang học biên độ / chờ đủ nhịp |
+| Xanh lá | Bình thường |
+| Vàng nhấp nháy | Điện cực rơi |
+| Đỏ nhấp nháy | Cảnh báo |
+| Đỏ sáng đứng | Cảnh báo đã được xác nhận |
 
 ## 3. Sơ đồ khối
-
-### Sơ đồ khối tổng thể hệ thống
 
 ```mermaid
 flowchart LR
     subgraph DEVICE["Thiết bị đo (chạy pin)"]
-        E["3 điện cực dán"] --> S["Cảm biến AD8232"]
-        S -- "OUTPUT → GPIO1 (ADC1)" --> MCU["ESP32-S3"]
-        S -- "LO+ → GPIO2<br/>LO− → GPIO7" --> MCU
-        MCU --> OLED["Màn hình OLED<br/>BPM, trạng thái"]
-        MCU --> LED["LED RGB<br/>trạng thái"]
-        MCU --> BUZ["Còi buzzer<br/>cảnh báo"]
+        E["3 điện cực"] --> S["AD8232"]
+        S -- "Tín hiệu ECG" --> MCU["ESP32-S3"]
+        S -- "Báo điện cực rơi" --> MCU
+        MCU --> TFT["Màn TFT<br/>ST7789"]
+        MCU --> LED["LED RGB"]
         BTN["Nút bấm"] --> MCU
-        BAT["Pin Li-ion + mạch sạc"] --> MCU
+        BAT["Pin 2S<br/>+ hạ áp 5V"] --> MCU
     end
-
-    MCU <-- "WiFi / MQTT" --> BROKER["MQTT Broker online"]
+    MCU <-- "WiFi / MQTT TLS" --> BROKER["EMQX Cloud"]
     BROKER <--> NR["Node-RED"]
     NR --> DASH["Dashboard<br/>máy tính / điện thoại"]
-    DASH -- "Lệnh điều khiển" --> NR
 ```
 
 ### Luồng xử lý tín hiệu
 
 ```mermaid
 flowchart LR
-    A["ADC 250 Hz<br/>trung bình 4 lần đọc"] --> B["Lọc băng thông<br/>0,5–40 Hz"]
-    B --> C["Lọc notch 50 Hz"]
-    C --> D["Phát hiện đỉnh R<br/>(Pan-Tompkins rút gọn)"]
-    D --> F["Tính BPM, R-R,<br/>SDNN, RMSSD"]
-    F --> G{"Kiểm tra<br/>bất thường"}
-    G -- "Bình thường" --> H["OLED + MQTT"]
-    G -- "Bất thường" --> I["Gắn cờ<br/>LED đỏ + còi<br/>OLED: loại cảnh báo<br/>MQTT"]
+    A["ADC 250 Hz<br/>TB 4 lần đọc"] --> B["Lọc 0,5–40 Hz<br/>chặn 50 Hz"]
+    B --> V["Vẽ TFT<br/>gửi MQTT"]
+    A --> D["Pan-Tompkins<br/>tìm đỉnh R"]
+    D --> F["BPM, R-R<br/>SDNN, RMSSD"]
+    F --> G{"Kiểm tra<br/>cảnh báo"}
+    G --> H["LED<br/>TFT<br/>MQTT"]
 ```
-
-### Cấu trúc topic MQTT dự kiến
-
-| Topic | Chiều | Nội dung |
-|---|---|---|
-| `ecg/<device_id>/wave` | Thiết bị → Dashboard | Gói mẫu ECG (khoảng 25 mẫu mỗi gói, 10 gói/giây) |
-| `ecg/<device_id>/vitals` | Thiết bị → Dashboard | BPM, R-R, SDNN, RMSSD |
-| `ecg/<device_id>/alert` | Thiết bị → Dashboard | Loại bất thường, thời điểm |
-| `ecg/<device_id>/status` | Thiết bị → Dashboard | Trạng thái điện cực, pin, online/offline |
-| `ecg/<device_id>/cmd` | Dashboard → Thiết bị | Bật/tắt cảnh báo, tắt còi, đổi ngưỡng |
-
-> Gửi theo gói thay vì từng mẫu để giảm số bản tin MQTT, phù hợp với giới hạn của broker online miễn phí.
-
----
 
 ## 4. Phần cứng
 
 | Linh kiện | Vai trò |
 |---|---|
-| ESP32-S3 DevKitC-1 (N16R8, cổng UART CH343) | Vi điều khiển, WiFi |
-| Module AD8232 + 3 điện cực | Thu tín hiệu ECG |
-| Màn hình OLED 0.96" SSD1306 (I2C) | Hiển thị tại chỗ |
-| LED RGB / WS2812 | Báo trạng thái |
-| Còi buzzer | Cảnh báo âm thanh |
-| Nút bấm | Tắt còi / thao tác nhanh |
-| Pin Li-ion + mạch sạc | Nguồn di động, an toàn |
-
-### Ảnh phần cứng
+| ESP32-S3 DevKitC-1 (N16R8) | Vi điều khiển 2 nhân, WiFi |
+| Module AD8232 + 3 điện cực | Khuếch đại tín hiệu ECG |
+| Màn TFT 2.4" SPI 240x320 (ST7789) | Hiển thị tại chỗ |
+| LED RGB catot chung + 3 điện trở 220 Ω | Báo trạng thái |
+| Nút nhấn | Xác nhận cảnh báo / học lại |
+| Pin 2x18650 (2S) + mạch hạ áp 5V + công tắc | Nguồn di động |
 
 <table>
   <tr>
-    <td align="center" width="33%">
-      <img src="images/esp32.jpg" width="180"><br>
-      <sub>ESP32-S3 DevKitC-1</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="images/ad8232.jpg" width="180"><br>
-      <sub>Module AD8232</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="images/oled.jpg" width="180"><br>
-      <sub>Màn hình OLED 0.96" SSD1306</sub>
-    </td>
+    <td align="center" width="33%"><img src="images/esp32.jpg" width="180"><br><sub>ESP32-S3 DevKitC-1</sub></td>
+    <td align="center" width="33%"><img src="images/ad8232.jpg" width="180"><br><sub>Module AD8232</sub></td>
+    <td align="center" width="33%"><img src="images/tft.png" width="180"><br><sub>TFT 2.4" ST7789</sub></td>
   </tr>
   <tr>
-    <td align="center">
-      <img src="images/led.jpg" width="180"><br>
-      <sub>LED RGB</sub>
-    </td>
-    <td align="center">
-      <img src="images/buzzer.jpg" width="180"><br>
-      <sub>Còi buzzer</sub>
-    </td>
+    <td align="center"><img src="images/led.jpg" width="180"><br><sub>LED RGB</sub></td>
+    <td align="center"><img src="images/button.png" width="180"><br><sub>Nút nhấn</sub></td>
     <td></td>
   </tr>
 </table>
 
----
+### Sơ đồ nối dây
 
-## 5. Kết quả sơ bộ (đã thực hiện)
-
-Trước khi làm phần IoT, em đã xây dựng một phiên bản thử nghiệm chạy trên máy tính để kiểm chứng việc đo tín hiệu:
-
-**Firmware (PlatformIO + Arduino, ESP32-S3)**
-- Lấy mẫu 250 Hz, mỗi mẫu là trung bình 4 lần đọc ADC.
-- Gửi qua Serial 115200 baud, mỗi dòng dạng `idx,adc_raw,mV,leadoff`.
-
-**Phần mềm hiển thị trên máy tính (Python 3.11, PyQt6, pyqtgraph, pyserial)**
-- Hiển thị sóng ECG kiểu "sweep" (nét chạy từ trái sang phải giống máy theo dõi bệnh viện).
-- Ghi dữ liệu ra file CSV để phân tích sau.
-- Tính và hiển thị BPM, R-R, SDNN, RMSSD.
-
-![Sóng ECG hiển thị trên máy tính](images/demo.jpg)
-
-*Sóng ECG thực đo được hiển thị trên phần mềm máy tính.*
-
-Phiên bản cuối kỳ sẽ chuyển phần hiển thị này lên **OLED** và **Node-RED Dashboard** thông qua **MQTT**.
-
----
-
-## 6. Sơ bộ về xử lý tín hiệu
-
-### Lọc nhiễu (dự kiến)
-
-Tín hiệu ECG từ AD8232 thường bị ảnh hưởng bởi:
-- **Trôi đường nền** do hô hấp, chuyển động (tần số rất thấp).
-- **Nhiễu điện lưới 50 Hz**.
-- **Nhiễu cơ** (tần số cao).
-
-Hướng xử lý:
-- **Bộ lọc băng thông Butterworth 0,5–40 Hz**: loại trôi đường nền và nhiễu tần số cao.
-- **Bộ lọc notch 50 Hz**: loại nhiễu điện lưới.
-
-### Phát hiện nhịp tim
-
-Dùng **thuật toán Pan-Tompkins rút gọn**, xử lý từng mẫu:
-làm mượt → đạo hàm → bình phương → tích phân cửa sổ trượt → ngưỡng thích nghi.
-
-Kết hợp thêm các bước loại bỏ đỉnh giả (thời gian trơ sau mỗi nhịp, kiểm tra biên độ, loại khoảng R-R bất hợp lý) để BPM ổn định hơn.
-
-Các chỉ số tính được:
-- **BPM**: trung bình các nhịp gần nhất.
-- **R-R**: khoảng cách giữa hai đỉnh R liên tiếp.
-- **SDNN, RMSSD**: chỉ số biến thiên nhịp tim, hỗ trợ phát hiện nhịp không đều.
-
----
-
-## 7. Công nghệ sử dụng
-
-- **PlatformIO + Arduino framework**: lập trình ESP32-S3.
-- **MQTT** qua broker online (dự kiến HiveMQ Cloud hoặc EMQX).
-- **Node-RED + Dashboard**: giám sát và điều khiển trên máy tính, điện thoại.
-- **Python** (PyQt6, pyqtgraph): công cụ thử nghiệm và phân tích tín hiệu trên máy tính.
-
----
-
-## 8. Kế hoạch thực hiện
-
-| Giai đoạn | Nội dung | Trạng thái |
+| Thiết bị | Chân thiết bị | ESP32-S3 |
 |---|---|---|
-| 1 | Đọc tín hiệu AD8232, hiển thị sóng trên máy tính | Đã xong |
-| 2 | Lọc nhiễu (băng thông + notch), ổn định phát hiện đỉnh R | Đang làm |
-| 3 | Kết nối WiFi, gửi dữ liệu qua MQTT | Dự kiến |
-| 4 | Node-RED Dashboard: sóng ECG, BPM, nhật ký cảnh báo, điều khiển | Dự kiến |
-| 5 | OLED, LED, còi cảnh báo trên thiết bị | Dự kiến |
-| 6 | Hoàn thiện vỏ, nguồn pin, thử nghiệm thực tế | Dự kiến |
+| AD8232 | OUTPUT / LO+ / LO− | GPIO1 / GPIO2 / GPIO7 |
+| AD8232 | SDN, 3.3V / GND | 3V3 / GND |
+| TFT | SCK / MOSI / CS / DC / RST | GPIO12 / 11 / 10 / 9 / 8 |
+| TFT | MISO (tùy chọn) | GPIO13 |
+| TFT | VCC, LED / GND | 3V3 / GND |
+| LED RGB | R / G / B (qua 220 Ω), K | GPIO15 / 16 / 17, GND |
+| Nút nhấn | 2 chân | GPIO5, GND |
+| Hạ áp | OUT+ / OUT− | 5V / GND |
 
----
+## 5. Phần mềm
 
-## 9. Hướng phát triển
+### Firmware (ESP32-S3)
 
-- Thay module AD8232 bằng **mạch analog tự thiết kế** (INA333 + OPA2333) thay cho AD8232 để giảm nhiễu và chủ động hơn về chất lượng tín hiệu.
-- Gửi cảnh báo qua **Telegram** cho người thân.
-- Lưu lịch sử đo để xem lại theo ngày.
-- Phát hiện loạn nhịp ở mức nâng cao hơn.
+ESP32-S3 có 2 nhân, công việc được chia để mạng chập chờn không ảnh hưởng việc đo:
 
+| Tác vụ | Nhân | Việc |
+|---|---|---|
+| `samplerTask` (ưu tiên cao) | 1 | Lấy mẫu đúng 250 Hz, đẩy vào hàng đợi |
+| `loop()` | 1 | Lọc, phát hiện nhịp, vẽ TFT, cảnh báo, LED, nút, đóng gói MQTT |
+| `netTask` | 0 | WiFi, MQTT qua TLS, nhận lệnh |
 
----
+| File | Nội dung |
+|---|---|
+| `config.h` | Chân, tần số lấy mẫu, ngưỡng mặc định |
+| `beat_detector.h` | Pan-Tompkins rút gọn (chuyển từ bản Python) |
+| `ecg_filter.h` | Bộ lọc biquad: thông cao 0,5 Hz, chặn 50 Hz, thông thấp 40 Hz |
+| `display.h` | Màn TFT: sweep, chỉ số, trạng thái |
+| `net.h` | WiFi, MQTT TLS, Last Will, lưu cài đặt (NVS) |
+| `main.cpp` | Điều phối, máy trạng thái, logic cảnh báo |
+| `secrets.example.h` | Mẫu thông tin WiFi / MQTT |
 
-## 10. Lưu ý an toàn
+**Logic cảnh báo:** dùng bộ đếm tích lũy có trễ – giây nào vượt ngưỡng +1, không vượt −1, đủ 10 thì báo, giảm 3 thì hết báo. Vừa chống báo nhầm khi nhịp tăng thoáng qua, vừa không bỏ sót khi nhịp dao động quanh ngưỡng.
 
-- Đây là **thiết bị phục vụ học tập và nghiên cứu**, **không phải thiết bị y tế**, không dùng để chẩn đoán hay thay thế ý kiến bác sĩ.
-- Thiết bị chỉ chạy bằng **pin**. Không cắm nguồn lưới (sạc, máy tính cắm điện) khi điện cực đang gắn trên người.
+### MQTT topics
 
----
+| Topic | Chiều | Nội dung |
+|---|---|---|
+| `ecg/dev1/wave` | Thiết bị → Dashboard | 25 mẫu/gói, 10 gói/giây |
+| `ecg/dev1/vitals` | Thiết bị → Dashboard | BPM, R-R, SDNN, RMSSD, trạng thái (mỗi giây) |
+| `ecg/dev1/alert` | Thiết bị → Dashboard | Bắt đầu / hết cảnh báo, xác nhận |
+| `ecg/dev1/status` | Thiết bị → Dashboard | `online` / `offline` (Last Will, retained) |
+| `ecg/dev1/settings` | Thiết bị → Dashboard | Ngưỡng hiện tại (retained) |
+| `ecg/dev1/cmd` | Dashboard → Thiết bị | `{"hrLow":50}`, `{"hrHigh":120}`, `{"alerts":true}`, `{"ack":true}` |
 
-## 11. Tài liệu tham khảo
+### Node-RED Dashboard
 
-1. Analog Devices. *AD8232: Single-Lead, Heart Rate Monitor Front End – Datasheet*, Rev. C. URL: https://www.analog.com/media/en/technical-documentation/data-sheets/ad8232.pdf
+Sóng được vẽ bằng canvas riêng (không dùng `ui-chart`) với bộ đệm ~0,4 s, nên sóng chạy mượt dù gói đến không đều. Có bộ canh giờ báo **mất kết nối** khi quá 5 s không có dữ liệu.
+
+![Dashboard](images/dashboard.png)
+
+### Phần mềm desktop (Python)
+
+Công cụ thử nghiệm ban đầu: đọc Serial, hiển thị sóng, ghi CSV, thử thuật toán Pan-Tompkins trước khi chuyển sang ESP32.
+
+## 6. Cấu trúc thư mục
+
+```text
+.
+├── firmware/        Project PlatformIO cho ESP32-S3
+├── node-red/        Flow Dashboard (ecg_dashboard_flow.json)
+├── desktop/         Phần mềm Python hiển thị + ghi CSV
+├── hardware/
+│   └── enclosure/   File STL vỏ hộp in 3D
+├── images/          Ảnh
+└── README.md
+```
+
+## 7. Hướng dẫn chạy
+
+**Firmware**
+1. Mở thư mục `firmware/` bằng VS Code + PlatformIO.
+2. Chép `src/secrets.example.h` thành `src/secrets.h`, điền WiFi (2.4 GHz) và tài khoản MQTT.
+3. Build → Upload.
+
+**Node-RED**
+1. Cài palette `@flowfuse/node-red-dashboard`.
+2. Import `node-red/ecg_dashboard_flow.json`.
+3. Mở node MQTT bất kỳ → sửa Server (địa chỉ broker, cổng 8883, bật TLS) và tài khoản MQTT.
+4. Deploy, mở `http://127.0.0.1:1880/dashboard/ecg`.
+
+**Desktop**
+1. `pip install -r desktop/requirements.txt`
+2. Trong `firmware/src/config.h` đặt `SERIAL_STREAM 1`, nạp lại firmware.
+3. `cd desktop` → `python main.py`
+
+## 8. Kết quả
+
+Thiết bị hiển thị rõ sóng ECG (thấy được sóng P, phức bộ QRS, sóng T), đếm nhịp ổn định khi ngồi yên, Dashboard chạy theo thiết bị với độ trễ khoảng nửa giây.
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="images/demo.jpg" width="320"><br><sub>Thử nghiệm với phần mềm desktop</sub></td>
+    <td align="center" width="50%"><img src="images/enclosure.png" width="320"><br><sub>Vỏ hộp 3D</sub></td>
+  </tr>
+</table>
+
+## 9. Lưu ý về nguồn và nhiễu
+
+- **An toàn:** luôn chạy bằng **pin**. Không cắm sạc điện lưới, không nối laptop đang cắm sạc khi điện cực đang dán trên người.
+- WiFi phát sóng gây gai dòng điện, có thể làm tăng nhiễu tín hiệu ECG. Nếu không cần theo dõi từ xa, dùng thiết bị không kết nối mạng sẽ cho tín hiệu sạch nhất.
+- Nếu cần dùng Dashboard, nên cấp **nguồn riêng cho AD8232** (LDO riêng hoặc lọc RC + tụ) để giảm nhiễu.
+
+## 10. Giới hạn
+
+- Đây là ECG **một chuyển đạo**: chỉ theo dõi **nhịp tim và nhịp điệu**, không phát hiện được nhồi máu cơ tim hay bệnh cấu trúc tim.
+- SDNN, RMSSD đo ngắn hạn, chỉ mang tính tham khảo (độ phân giải R-R ±4 ms ở 250 Hz).
+- **Thiết bị phục vụ học tập, không phải thiết bị y tế**, không dùng để chẩn đoán.
+
+## 11. Hướng phát triển
+
+- Mạch analog tự thiết kế (INA333 + OPA2333) để giảm nhiễu.
+- Đưa Dashboard lên cloud, gửi cảnh báo qua Telegram.
+- Lưu lịch sử đo để bác sĩ xem lại.
+
+## 12. Tài liệu tham khảo
+
+1. Analog Devices. *AD8232: Single-Lead, Heart Rate Monitor Front End – Datasheet*. URL: https://www.analog.com/media/en/technical-documentation/data-sheets/ad8232.pdf
 2. SparkFun Electronics. *AD8232 Heart Rate Monitor Hookup Guide*. URL: https://learn.sparkfun.com/tutorials/ad8232-heart-rate-monitor-hookup-guide
 3. J. Pan and W. J. Tompkins. "A Real-Time QRS Detection Algorithm." *IEEE Transactions on Biomedical Engineering*, vol. BME-32, no. 3, pp. 230–236, 1985. URL: https://www.robots.ox.ac.uk/~gari/teaching/cdt/A3/readings/ECG/Pan+Tompkins.pdf
 4. A. Rawshani. *Clinical ECG Interpretation*. Gothenburg, Sweden: ECG Waves, 2022. URL: https://ecgwaves.com/course/the-ecg-book/

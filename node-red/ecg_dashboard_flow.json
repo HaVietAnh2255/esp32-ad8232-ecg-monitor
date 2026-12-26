@@ -1,0 +1,825 @@
+[
+    {
+    "id": "tab_ui",
+    "type": "tab",
+    "label": "2. Dashboard ECG",
+    "disabled": false,
+    "info": "Cần cài palette @flowfuse/node-red-dashboard (Dashboard 2.0) và thay lại broker/tài khoản MQTT (đã che/xóa trong file)."
+    },
+   
+    {
+        "id": "ui_wave_in",
+        "type": "mqtt in",
+        "z": "tab_ui",
+        "name": "",
+        "topic": "ecg/dev1/wave",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "broker1",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 140,
+        "y": 80,
+        "wires": [
+            [
+                "ui_wave"
+            ]
+        ]
+    },
+    {
+        "id": "ui_wave",
+        "type": "ui-template",
+        "z": "tab_ui",
+        "group": "g_wave",
+        "page": "",
+        "ui": "",
+        "name": "Sóng ECG (sweep)",
+        "order": 1,
+        "width": "12",
+        "height": "6",
+        "head": "",
+        "format": "<template>\n  <div style=\"position:relative;width:100%;\">\n    <canvas ref=\"ecg\" style=\"width:100%;height:280px;display:block;border-radius:6px;\n      background-color:#08140c;\n      background-image:linear-gradient(rgba(0,255,120,.10) 1px,transparent 1px),\n                       linear-gradient(90deg,rgba(0,255,120,.10) 1px,transparent 1px);\n      background-size:20px 20px;\"></canvas>\n    <div style=\"position:absolute;top:6px;right:10px;color:#7CFC9A;font:12px monospace;\">{{ info }}</div>\n  </div>\n</template>\n\n<script>\n// Sóng đến theo gói 25 mẫu, mạng lúc nhanh lúc chậm.\n// Giữ một bộ đệm ~0,4 s rồi vẽ ĐỀU 250 mẫu/giây -> sóng chạy liền như trên TFT.\nexport default {\n  data() { return { info: 'đang chờ dữ liệu...' } },\n  mounted() {\n    this.q = []; this.fs = 250; this.playing = false; this.acc = 0; this.lastTs = 0;\n    this.x = 0; this.lastY = null; this.lo = null; this.hi = null;\n    this.nlo = Infinity; this.nhi = -Infinity; this.lastSeq = null; this.lost = 0; this.leadOff = false;\n    this.handler = (msg) => this.onMsg(msg);\n    this.$socket.on('msg-input:' + this.id, this.handler);\n    this.raf = requestAnimationFrame(this.frame);\n  },\n  unmounted() {\n    this.$socket.off('msg-input:' + this.id, this.handler);\n    cancelAnimationFrame(this.raf);\n  },\n  methods: {\n    onMsg(msg) {\n      const p = msg.payload;\n      if (!p || !Array.isArray(p.data)) return;\n      this.fs = p.fs || 250;\n      if (this.lastSeq !== null && p.seq > this.lastSeq + 1) this.lost += p.seq - this.lastSeq - 1;\n      this.lastSeq = p.seq;\n      for (const v of p.data) this.q.push(p.lo ? null : v);\n      if (this.q.length > this.fs * 3) this.q.splice(0, this.q.length - Math.round(this.fs * 0.4)); // tab bị ẩn lâu -> bỏ phần cũ\n    },\n    frame(ts) {\n      this.raf = requestAnimationFrame(this.frame);\n      const dt = this.lastTs ? Math.min((ts - this.lastTs) / 1000, 0.1) : 0;\n      this.lastTs = ts;\n      if (!this.playing) {                                  // đợi đủ đệm mới chạy\n        if (this.q.length >= this.fs * 0.4) this.playing = true; else return;\n      }\n      let rate = 1;                                         // tự bắt kịp nếu đệm dài / chậm lại nếu đệm cạn\n      if (this.q.length > this.fs * 0.8) rate = 1.15;\n      else if (this.q.length < this.fs * 0.2) rate = 0.9;\n      this.acc += dt * this.fs * rate;\n      let k = Math.floor(this.acc); this.acc -= k;\n      while (k-- > 0) {\n        if (!this.q.length) { this.playing = false; this.acc = 0; break; }\n        this.drawSample(this.q.shift());\n      }\n      this.info = (this.leadOff ? 'ĐIỆN CỰC RƠI · ' : '') + 'gói #' + this.lastSeq\n                + (this.lost ? ' · mất ' + this.lost + ' gói' : '');\n    },\n    drawSample(v) {\n      const c = this.$refs.ecg;\n      if (!c) return;\n      if (c.width !== c.clientWidth || c.height !== c.clientHeight) {\n        c.width = c.clientWidth; c.height = c.clientHeight; this.x = 0; this.lastY = null;\n      }\n      const ctx = c.getContext('2d'), W = c.width, H = c.height;\n      const dx = W / (5 * this.fs);                        // màn hình = 5 giây\n      ctx.clearRect(this.x + 2, 0, 14, H);                 // khoảng trống kiểu sweep\n      this.leadOff = (v === null);\n      if (v === null) { this.lastY = null; }\n      else {\n        if (this.lo === null) { this.lo = v - 300; this.hi = v + 900; }\n        this.nlo = Math.min(this.nlo, v); this.nhi = Math.max(this.nhi, v);\n        const span = Math.max(this.hi - this.lo, 1);\n        const y = H - 10 - (v - this.lo) / span * (H - 20);\n        if (this.lastY !== null) {\n          ctx.strokeStyle = '#39ff88'; ctx.lineWidth = 2; ctx.lineJoin = 'round';\n          ctx.beginPath(); ctx.moveTo(this.x - dx, this.lastY); ctx.lineTo(this.x, y); ctx.stroke();\n        }\n        this.lastY = y;\n      }\n      this.x += dx;\n      if (this.x >= W) {                                    // hết màn: quay lại, tự co giãn biên độ\n        this.x = 0; this.lastY = null;\n        if (this.nhi > this.nlo) {\n          const sp = Math.max(this.nhi - this.nlo, 200);\n          const mid = (this.nhi + this.nlo) / 2;\n          this.lo = mid - sp * 0.6; this.hi = mid + sp * 0.6;\n        }\n        this.nlo = Infinity; this.nhi = -Infinity;\n      }\n    }\n  }\n}\n</script>\n",
+        "storeOutMessages": false,
+        "passthru": false,
+        "resendOnRefresh": false,
+        "templateScope": "local",
+        "className": "",
+        "x": 380,
+        "y": 80,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "ui_vit_in",
+        "type": "mqtt in",
+        "z": "tab_ui",
+        "name": "",
+        "topic": "ecg/dev1/vitals",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "broker1",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 130,
+        "y": 220,
+        "wires": [
+            [
+                "ui_vit_fn",
+                "wd_trig"
+            ]
+        ]
+    },
+    {
+        "id": "ui_vit_fn",
+        "type": "function",
+        "z": "tab_ui",
+        "name": "Tách chỉ số",
+        "func": "const p = msg.payload;\nconst t = v => (v ? v : '--');                    // 0 nghĩa là chưa có số liệu\nconst states = { normal: 'Bình thường', learning: 'Đang học biên độ', wait: 'Chờ đủ nhịp',\n    leadoff: 'Điện cực rơi', alert: 'CẢNH BÁO', offline: 'MẤT KẾT NỐI' };\nlet st = states[p.state] || p.state || '';\nif (p.state === 'alert' && p.acked) st += ' (đã xác nhận)';\nreturn [{payload: p.bpm || 0}, {payload: t(p.rr)}, {payload: t(p.sdnn)}, {payload: t(p.rmssd)}, {payload: st}];\n",
+        "outputs": 5,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 330,
+        "y": 220,
+        "wires": [
+            [
+                "ui_bpm"
+            ],
+            [
+                "ui_rr"
+            ],
+            [
+                "ui_sdnn"
+            ],
+            [
+                "ui_rmssd"
+            ],
+            [
+                "ui_state"
+            ]
+        ]
+    },
+    {
+        "id": "ui_bpm",
+        "type": "ui-gauge",
+        "z": "tab_ui",
+        "name": "BPM",
+        "group": "g_vit",
+        "order": 1,
+        "width": "4",
+        "height": "3",
+        "gtype": "gauge-half",
+        "gstyle": "rounded",
+        "title": "Nhịp tim",
+        "units": "BPM",
+        "icon": "",
+        "prefix": "",
+        "suffix": "",
+        "segments": [
+            {
+                "from": "0",
+                "color": "#ea5353"
+            },
+            {
+                "from": "50",
+                "color": "#5cd65c"
+            },
+            {
+                "from": "100",
+                "color": "#ffc800"
+            },
+            {
+                "from": "120",
+                "color": "#ea5353"
+            }
+        ],
+        "min": "30",
+        "max": "200",
+        "sizeThickness": 16,
+        "sizeGap": 4,
+        "sizeKeyThickness": 8,
+        "styleRounded": true,
+        "styleGlow": false,
+        "className": "",
+        "x": 550,
+        "y": 180,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "ui_rr",
+        "type": "ui-text",
+        "z": "tab_ui",
+        "group": "g_vit",
+        "order": 2,
+        "width": "0",
+        "height": "0",
+        "name": "",
+        "label": "R-R (ms)",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "style": false,
+        "font": "",
+        "fontSize": 16,
+        "color": "#717171",
+        "wrapText": false,
+        "className": "",
+        "x": 550,
+        "y": 220,
+        "wires": []
+    },
+    {
+        "id": "ui_sdnn",
+        "type": "ui-text",
+        "z": "tab_ui",
+        "group": "g_vit",
+        "order": 3,
+        "width": "0",
+        "height": "0",
+        "name": "",
+        "label": "SDNN (ms)",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "style": false,
+        "font": "",
+        "fontSize": 16,
+        "color": "#717171",
+        "wrapText": false,
+        "className": "",
+        "x": 550,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "ui_rmssd",
+        "type": "ui-text",
+        "z": "tab_ui",
+        "group": "g_vit",
+        "order": 4,
+        "width": "0",
+        "height": "0",
+        "name": "",
+        "label": "RMSSD (ms)",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "style": false,
+        "font": "",
+        "fontSize": 16,
+        "color": "#717171",
+        "wrapText": false,
+        "className": "",
+        "x": 550,
+        "y": 300,
+        "wires": []
+    },
+    {
+        "id": "ui_state",
+        "type": "ui-text",
+        "z": "tab_ui",
+        "group": "g_vit",
+        "order": 6,
+        "width": "0",
+        "height": "0",
+        "name": "",
+        "label": "Trạng thái",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "style": false,
+        "font": "",
+        "fontSize": 16,
+        "color": "#717171",
+        "wrapText": false,
+        "className": "",
+        "x": 550,
+        "y": 340,
+        "wires": []
+    },
+    {
+        "id": "ui_stat_in",
+        "type": "mqtt in",
+        "z": "tab_ui",
+        "name": "",
+        "topic": "ecg/dev1/status",
+        "qos": "0",
+        "datatype": "utf8",
+        "broker": "broker1",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 130,
+        "y": 360,
+        "wires": [
+            [
+                "ui_stat"
+            ]
+        ]
+    },
+    {
+        "id": "ui_stat",
+        "type": "ui-text",
+        "z": "tab_ui",
+        "group": "g_vit",
+        "order": 5,
+        "width": "0",
+        "height": "0",
+        "name": "",
+        "label": "Thiết bị",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "style": false,
+        "font": "",
+        "fontSize": 16,
+        "color": "#717171",
+        "wrapText": false,
+        "className": "",
+        "x": 550,
+        "y": 380,
+        "wires": []
+    },
+    {
+        "id": "ui_alert_in",
+        "type": "mqtt in",
+        "z": "tab_ui",
+        "name": "",
+        "topic": "ecg/dev1/alert",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "broker1",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 130,
+        "y": 440,
+        "wires": [
+            [
+                "ui_log_fn"
+            ]
+        ]
+    },
+    {
+        "id": "ui_log_fn",
+        "type": "function",
+        "z": "tab_ui",
+        "name": "Ghi nhật ký",
+        "func": "const names = { tachy: 'Nhịp nhanh', brady: 'Nhịp chậm', irregular: 'Nhịp không đều',\n                pause: 'Không thấy nhịp', leadoff: 'Điện cực rơi', clear: 'Trở lại bình thường' };\nconst a = msg.payload;\nlet name = names[a.type] || a.type;\nif (a.type === 'ack') name = a.by === 'device' ? 'Người đeo đã bấm xác nhận' : 'Đã xác nhận từ Dashboard';\nlet log = context.get('log') || [];\nlog.unshift({ 'Thời gian': new Date().toLocaleTimeString('vi-VN'),\n              'Cảnh báo': name, 'BPM': (a.bpm === null || a.bpm === undefined) ? '-' : a.bpm });\nlog = log.slice(0, 20);\ncontext.set('log', log);\n// Không bật thông báo khi hết cảnh báo, hoặc khi chính Dashboard vừa xác nhận\nif (a.type === 'clear' || (a.type === 'ack' && a.by !== 'device')) return [{ payload: log }, null];\nconst note = { payload: (a.type === 'ack' ? '✔ ' : '⚠ ') + name + (a.bpm ? ' (' + a.bpm + ' BPM)' : '') };\nreturn [{ payload: log }, note];\n",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 330,
+        "y": 440,
+        "wires": [
+            [
+                "ui_table"
+            ],
+            [
+                "ui_note"
+            ]
+        ]
+    },
+    {
+        "id": "ui_table",
+        "type": "ui-table",
+        "z": "tab_ui",
+        "group": "g_alert",
+        "name": "",
+        "label": "",
+        "order": 1,
+        "width": "0",
+        "height": "0",
+        "maxrows": "10",
+        "passthru": false,
+        "autocols": true,
+        "showSearch": false,
+        "selectionType": "none",
+        "columns": [],
+        "mobileBreakpoint": "sm",
+        "mobileBreakpointType": "defaults",
+        "action": "replace",
+        "x": 550,
+        "y": 420,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "ui_note",
+        "type": "ui-notification",
+        "z": "tab_ui",
+        "ui": "base1",
+        "position": "top right",
+        "colorDefault": false,
+        "color": "#ea5353",
+        "displayTime": "5",
+        "showCountdown": true,
+        "outputs": 0,
+        "allowDismiss": true,
+        "dismissText": "Đóng",
+        "raw": false,
+        "className": "",
+        "name": "Thông báo",
+        "x": 560,
+        "y": 460,
+        "wires": []
+    },
+    {
+        "id": "ui_buzz",
+        "type": "ui-button",
+        "z": "tab_ui",
+        "group": "g_ctrl",
+        "name": "",
+        "label": "Xác nhận cảnh báo",
+        "order": 1,
+        "width": "0",
+        "height": "0",
+        "emulateClick": false,
+        "tooltip": "",
+        "color": "",
+        "bgcolor": "",
+        "className": "",
+        "icon": "check-circle",
+        "iconPosition": "left",
+        "payload": "{\"ack\":true}",
+        "payloadType": "json",
+        "topic": "ecg/dev1/cmd",
+        "topicType": "str",
+        "buttonColor": "",
+        "textColor": "",
+        "iconColor": "",
+        "enableClick": true,
+        "enablePointerdown": false,
+        "pointerdownPayload": "",
+        "pointerdownPayloadType": "str",
+        "enablePointerup": false,
+        "pointerupPayload": "",
+        "pointerupPayloadType": "str",
+        "x": 130,
+        "y": 530,
+        "wires": [
+            [
+                "ui_cmd_out"
+            ]
+        ]
+    },
+    {
+        "id": "ui_alerts",
+        "type": "ui-switch",
+        "z": "tab_ui",
+        "name": "",
+        "label": "Cảnh báo",
+        "group": "g_ctrl",
+        "order": 2,
+        "width": "0",
+        "height": "0",
+        "passthru": false,
+        "decouple": false,
+        "topic": "ecg/dev1/cmd",
+        "topicType": "str",
+        "style": "",
+        "className": "",
+        "layout": "row-spread",
+        "clickableArea": "switch",
+        "onvalue": "true",
+        "onvalueType": "bool",
+        "onicon": "",
+        "oncolor": "",
+        "offvalue": "false",
+        "offvalueType": "bool",
+        "officon": "",
+        "offcolor": "",
+        "x": 130,
+        "y": 570,
+        "wires": [
+            [
+                "ui_alert_fn"
+            ]
+        ]
+    },
+    {
+        "id": "ui_alert_fn",
+        "type": "function",
+        "z": "tab_ui",
+        "name": "Đóng gói lệnh cảnh báo",
+        "func": "return { topic: 'ecg/dev1/cmd', payload: { alerts: msg.payload } };",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 360,
+        "y": 570,
+        "wires": [
+            [
+                "ui_cmd_out"
+            ]
+        ]
+    },
+    {
+        "id": "ui_low",
+        "type": "ui-slider",
+        "z": "tab_ui",
+        "group": "g_ctrl",
+        "name": "",
+        "label": "Ngưỡng nhịp chậm",
+        "tooltip": "",
+        "order": 3,
+        "width": "0",
+        "height": "0",
+        "passthru": false,
+        "outs": "end",
+        "topic": "hrLow",
+        "topicType": "str",
+        "thumbLabel": "always",
+        "showTicks": "always",
+        "min": "30",
+        "max": "80",
+        "step": "1",
+        "className": "",
+        "iconPrepend": "",
+        "iconAppend": "",
+        "color": "",
+        "colorTrack": "",
+        "colorThumb": "",
+        "showTextField": false,
+        "x": 140,
+        "y": 620,
+        "wires": [
+            [
+                "ui_thr_fn"
+            ]
+        ]
+    },
+    {
+        "id": "ui_high",
+        "type": "ui-slider",
+        "z": "tab_ui",
+        "group": "g_ctrl",
+        "name": "",
+        "label": "Ngưỡng nhịp nhanh",
+        "tooltip": "",
+        "order": 4,
+        "width": "0",
+        "height": "0",
+        "passthru": false,
+        "outs": "end",
+        "topic": "hrHigh",
+        "topicType": "str",
+        "thumbLabel": "always",
+        "showTicks": "always",
+        "min": "90",
+        "max": "200",
+        "step": "1",
+        "className": "",
+        "iconPrepend": "",
+        "iconAppend": "",
+        "color": "",
+        "colorTrack": "",
+        "colorThumb": "",
+        "showTextField": false,
+        "x": 140,
+        "y": 660,
+        "wires": [
+            [
+                "ui_thr_fn"
+            ]
+        ]
+    },
+    {
+        "id": "ui_thr_fn",
+        "type": "function",
+        "z": "tab_ui",
+        "name": "Đóng gói lệnh ngưỡng",
+        "func": "// {hrLow: 45} hoặc {hrHigh: 130}\nconst cmd = {};\ncmd[msg.topic] = msg.payload;\nreturn { topic: 'ecg/dev1/cmd', payload: cmd };",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 360,
+        "y": 640,
+        "wires": [
+            [
+                "ui_cmd_out"
+            ]
+        ]
+    },
+    {
+        "id": "ui_cmd_out",
+        "type": "mqtt out",
+        "z": "tab_ui",
+        "name": "Gửi lệnh",
+        "topic": "",
+        "qos": "",
+        "retain": "",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "broker1",
+        "x": 600,
+        "y": 590,
+        "wires": []
+    },
+    {
+        "id": "ui_set_in",
+        "type": "mqtt in",
+        "z": "tab_ui",
+        "name": "",
+        "topic": "ecg/dev1/settings",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "broker1",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 730,
+        "wires": [
+            [
+                "ui_set_fn"
+            ]
+        ]
+    },
+    {
+        "id": "ui_set_fn",
+        "type": "function",
+        "z": "tab_ui",
+        "name": "Cập nhật điều khiển",
+        "func": "// {\"hrLow\":50,\"hrHigh\":120,\"alerts\":true} từ thiết bị\nconst p = msg.payload;\nreturn [{ payload: p.hrLow }, { payload: p.hrHigh }, { payload: p.alerts }];\n",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 360,
+        "y": 730,
+        "wires": [
+            [
+                "ui_low"
+            ],
+            [
+                "ui_high"
+            ],
+            [
+                "ui_alerts"
+            ]
+        ]
+    },
+    {
+        "id": "wd_trig",
+        "type": "trigger",
+        "z": "tab_ui",
+        "name": "Quá 5 s không có dữ liệu",
+        "op1": "",
+        "op2": "timeout",
+        "op1type": "nul",
+        "op2type": "str",
+        "duration": "5",
+        "extend": true,
+        "overrideDelay": false,
+        "units": "s",
+        "reset": "",
+        "bytopic": "all",
+        "topic": "topic",
+        "outputs": 1,
+        "x": 800,
+        "y": 120,
+        "wires": [
+            [
+                "wd_fn"
+            ]
+        ]
+    },
+    {
+        "id": "wd_fn",
+        "type": "function",
+        "z": "tab_ui",
+        "name": "Báo mất kết nối",
+        "func": "// Không còn dữ liệu: đưa chỉ số về \"--\", báo trạng thái, bật thông báo\nreturn [\n  { payload: { bpm: 0, rr: 0, sdnn: 0, rmssd: 0, state: 'offline' } },\n  { payload: '⚠ Mất kết nối với thiết bị' },\n  { payload: 'mất tín hiệu' }\n];",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 900,
+        "y": 280,
+        "wires": [
+            [
+                "ui_vit_fn"
+            ],
+            [
+                "ui_note"
+            ],
+            [
+                "ui_stat"
+            ]
+        ]
+    },
+    {
+        "id": "broker1",
+        "type": "mqtt-broker",
+        "name": "MQTT broker (điền của bạn)",
+        "broker": "YOUR-BROKER.emqxsl.com",
+        "port": "8883",
+        "tls": "tls1",
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": true,
+        "protocolVersion": "4",
+        "keepalive": "60",
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": ""
+    },
+    {
+        "id": "g_wave",
+        "type": "ui-group",
+        "name": "Sóng ECG",
+        "page": "page1",
+        "width": "12",
+        "height": "1",
+        "order": 1,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false"
+    },
+    {
+        "id": "g_vit",
+        "type": "ui-group",
+        "name": "Chỉ số",
+        "page": "page1",
+        "width": "4",
+        "height": "1",
+        "order": 2,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false"
+    },
+    {
+        "id": "g_alert",
+        "type": "ui-group",
+        "name": "Nhật ký cảnh báo",
+        "page": "page1",
+        "width": "4",
+        "height": "1",
+        "order": 3,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false"
+    },
+    {
+        "id": "base1",
+        "type": "ui-base",
+        "name": "ECG",
+        "path": "/dashboard",
+        "includeClientData": true,
+        "acceptsClientConfig": [
+            "ui-notification",
+            "ui-control"
+        ],
+        "showPathInSidebar": false,
+        "navigationStyle": "default",
+        "titleBarStyle": "default"
+    },
+    {
+        "id": "g_ctrl",
+        "type": "ui-group",
+        "name": "Điều khiển thiết bị",
+        "page": "page1",
+        "width": "4",
+        "height": "1",
+        "order": 4,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false"
+    },
+    {
+        "id": "tls1",
+        "type": "tls-config",
+        "name": "EMQX TLS",
+        "cert": "",
+        "key": "",
+        "ca": "",
+        "certname": "",
+        "keyname": "",
+        "caname": "",
+        "servername": "",
+        "verifyservercert": true,
+        "alpnprotocol": ""
+    },
+    {
+        "id": "page1",
+        "type": "ui-page",
+        "name": "ECG Monitor",
+        "ui": "base1",
+        "path": "/ecg",
+        "icon": "heart-pulse",
+        "layout": "grid",
+        "theme": "theme1",
+        "order": 1,
+        "className": "",
+        "visible": "true",
+        "disabled": "false"
+    },
+    {
+        "id": "theme1",
+        "type": "ui-theme",
+        "name": "ECG Theme",
+        "colors": {
+            "surface": "#1f2937",
+            "primary": "#10b981",
+            "bgPage": "#f3f4f6",
+            "groupBg": "#ffffff",
+            "groupOutline": "#d1d5db"
+        },
+        "sizes": {
+            "pagePadding": "12px",
+            "groupGap": "12px",
+            "groupBorderRadius": "6px",
+            "widgetGap": "12px"
+        }
+    },
+    {
+        "id": "125762c06d01a137",
+        "type": "global-config",
+        "env": [],
+        "modules": {
+            "@flowfuse/node-red-dashboard": "1.40.1"
+        }
+    }
+]
