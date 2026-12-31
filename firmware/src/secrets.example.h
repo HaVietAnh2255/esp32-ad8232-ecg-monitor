@@ -1,5 +1,5 @@
 // ===== MẪU: chép thành secrets.h rồi điền thông tin thật =====
-// (đã có trong .gitignore; trên repo chỉ để file secrets.example.h)
+
 #pragma once
 
 #define WIFI_SSID  "ten_wifi"

@@ -1,6 +1,5 @@
 // Bộ lọc cho SÓNG HIỂN THỊ: thông cao 0,5 Hz -> chặn 50 Hz -> thông thấp 40 Hz.
 // Biquad theo công thức RBJ, Butterworth bậc 2 (Q = 0,707).
-// Bộ phát hiện nhịp vẫn dùng tín hiệu thô như bản desktop (đã kiểm chứng).
 #pragma once
 #include <math.h>
 

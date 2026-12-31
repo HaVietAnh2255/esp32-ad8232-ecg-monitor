@@ -10,6 +10,7 @@ IoT Apps Dev · ESP32-S3 · AD8232 · MQTT · Node-RED Dashboard · PlatformIO
 ![Thiết bị hoàn chỉnh](images/device.jpg)
 
 **Video demo:** https://youtu.be/sRDQMf83gFo
+**Hackaday.io:** https://hackaday.io/project/208026-wireless-ecg-monitor-with-esp32-s3-ad8232
 
 ---
 
@@ -208,6 +209,7 @@ Thiết bị hiển thị rõ sóng ECG (thấy được sóng P, phức bộ QR
 ### Video demo
 
 [![Video demo](https://img.youtube.com/vi/sRDQMf83gFo/hqdefault.jpg)](https://youtu.be/sRDQMf83gFo)
+
 ## 9. Lưu ý về nguồn và nhiễu
 
 - **An toàn:** luôn chạy bằng **pin**. Không cắm sạc điện lưới, không nối laptop đang cắm sạc khi điện cực đang dán trên người.

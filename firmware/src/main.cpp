@@ -1,5 +1,5 @@
 // ============================================================
-//  ECG Monitor - BƯỚC C: đo + phát hiện nhịp + TFT + LED + nút + MQTT
+//  ECG Monitor         : đo + phát hiện nhịp + TFT + LED + nút + MQTT
 //
 //  Nhân 1, ưu tiên cao : samplerTask - lấy mẫu đúng 250 Hz, đẩy vào hàng đợi
 //  Nhân 1, loop()      : lọc, phát hiện nhịp, vẽ TFT, cảnh báo, LED, nút,
@@ -75,7 +75,7 @@ static void updateLed() {
     case ST_LEARNING:
     case ST_WAIT:     led(0, 0, 1); break;                              // xanh dương
     case ST_ALERT:    led(acked ? 1 : blinkFast, 0, 0); break;          // đỏ (đã xác nhận: sáng đứng)
-    case ST_NORMAL:   led(0, 1, 0); break;                              // xanh lá sáng đứng           // xanh lá chớp theo nhịp
+    case ST_NORMAL:   led(0, 1, 0); break;                              // xanh lá sáng đứng           
   }
 }
 
@@ -182,7 +182,7 @@ static void evaluateInner(bool leadOff) {
 
   if (alertNow != AL_NONE && alertsOn) {
     state = ST_ALERT;
-    screen.showStatus(alertText(alertNow), acked ? TFT_ORANGE : TFT_RED, TFT_WHITE);   // cam = đã xác nhận
+    screen.showStatus(alertText(alertNow), acked ? TFT_ORANGE : TFT_RED, TFT_WHITE);   
   } else if (!met.valid || detector.stalled()) {
     state = ST_WAIT;
     screen.showStatus("CHO DU NHIP...", TFT_BLUE, TFT_WHITE);
